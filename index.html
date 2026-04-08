@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ESA Atlas | European Space Network</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin=""/>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f5f7fa; color: #1a202c; line-height: 1.6; }
+        header { background: linear-gradient(135deg, #003366 0%, #004080 100%); color: white; padding: 1.5rem 2rem; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); }
+        header h1 { font-size: 1.8rem; font-weight: 700; }
+        header p { opacity: 0.9; margin-top: 0.25rem; font-size: 0.95rem; }
+        .container { max-width: 1400px; margin: 0 auto; padding: 2rem; }
+        #map { height: 500px; width: 100%; border-radius: 8px; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); border: 2px solid #e2e8f0; margin-bottom: 2rem; z-index: 1; }
+        .controls { background: white; padding: 1rem; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); margin-bottom: 1.5rem; display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
+        input[type="text"] { padding: 0.5rem 1rem; border: 1px solid #cbd5e0; border-radius: 6px; font-size: 0.95rem; width: 300px; max-width: 100%; }
+        input[type="text"]:focus { outline: none; border-color: #004080; box-shadow: 0 0 0 3px rgba(0, 64, 128, 0.1); }
+        .table-container { background: white; border-radius: 8px; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); overflow: hidden; overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+        thead { background: #003366; color: white; position: sticky; top: 0; z-index: 10; }
+        th { padding: 1rem; text-align: left; font-weight: 600; text-transform: uppercase; font-size: 0.75rem; letter-spacing: 0.05em; cursor: pointer; user-select: none; }
+        th:hover { background: #004080; }
+        td { padding: 1rem; border-bottom: 1px solid #e2e8f0; vertical-align: top; }
+        tr:hover { background: #f7fafc; }
+        tr.active { background: #ebf8ff !important; border-left: 4px solid #004080; }
+        .agency-name { font-weight: 600; color: #003366; font-size: 0.95rem; }
+        .coords { font-family: "Courier New", monospace; font-size: 0.85rem; color: #4a5568; }
+        .btn-locate { background: #003366; color: white; border: none; padding: 0.25rem 0.75rem; border-radius: 4px; cursor: pointer; font-size: 0.8rem; transition: background 0.2s; }
+        .btn-locate:hover { background: #004080; }
+        .leaflet-popup-content-wrapper { border-radius: 8px; }
+        .leaflet-popup-content { margin: 0.75rem 1rem; font-size: 0.9rem; }
+        .popup-title { font-weight: 700; color: #003366; margin-bottom: 0.25rem; }
+        @media (max-width: 768px) { .container { padding: 1rem; } #map { height: 400px; } th, td { padding: 0.75rem 0.5rem; font-size: 0.85rem; } .address { display: none; } }
+        .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 2rem; }
+        .stat-card { background: white; padding: 1.5rem; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); border-left: 4px solid #003366; }
+        .stat-number { font-size: 2rem; font-weight: 700; color: #003366; }
+        .stat-label { font-size: 0.875rem; color: #718096; text-transform: uppercase; letter-spacing: 0.05em; }
+    </style>
+</head>
+<body>
+    <header><h1>🛰️ ESA Atlas</h1><p>European Space Network | Live Agency Directory</p></header>
+    <div class="container">
+        <div class="stats">
+            <div class="stat-card"><div class="stat-number">22</div><div class="stat-label">Member States</div></div>
+            <div class="stat-card"><div class="stat-number">1975</div><div class="stat-label">ESA Founded</div></div>
+            <div class="stat-card"><div class="stat-number">Live</div><div class="stat-label">Data Status</div></div>
+        </div>
+        <div id="map"></div>
+        <div class="controls">
+            <input type="text" id="searchInput" placeholder="Search agencies, cities, or countries..." autocomplete="off">
+            <span style="color: #718096; font-size: 0.875rem;">Click table rows to locate on map</span>
+        </div>
+        <div class="table-container">
+            <table id="agencyTable">
+                <thead><tr><th onclick="sortTable(0)">Country ▼</th><th onclick="sortTable(1)">Agency ▼</th><th onclick="sortTable(2)">City ▼</th><th class="address">Address</th><th>Coordinates</th><th>Action</th></tr></thead>
+                <tbody id="tableBody"></tbody>
+            </table>
+        </div>
+        <footer style="margin-top: 2rem; text-align: center; color: #718096; font-size: 0.875rem;"><p>Data accurate as of 2024 | European Space Agency Member State HQs</p></footer>
+    </div>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+    <script>
+        const agencies = [
+            { country: "Austria", agency: "Austrian Space Agency (ALR)", city: "Vienna", address: "Wiedner Hauptstraße 76, 1040 Vienna", lat: 48.1911, lng: 16.3699 },
+            { country: "Belgium", agency: "Belgian Science Policy Office (BELSPO)", city: "Brussels", address: "Rue de la Science 8, 1000 Brussels", lat: 50.8468, lng: 4.3524 },
+            { country: "Czech Republic", agency: "Czech Space Office", city: "Prague", address: "Václavské náměstí 831/21, 110 00 Prague", lat: 50.0814, lng: 14.4253 },
+            { country: "Denmark", agency: "DTU Space", city: "Kongens Lyngby", address: "Elektrovej 328, 2800 Kongens Lyngby", lat: 55.7856, lng: 12.5194 },
+            { country: "Estonia", agency: "Estonian Space Office", city: "Tallinn", address: "Lõõtsa 2, 11415 Tallinn (Tehnopol)", lat: 59.3969, lng: 24.6641 },
+            { country: "Finland", agency: "Finnish Space Agency (FMI)", city: "Helsinki", address: "Erik Palménin aukio 1, 00560 Helsinki", lat: 60.2055, lng: 24.9610 },
+            { country: "France", agency: "CNES", city: "Paris", address: "2 Place Maurice Quentin, 75039 Paris", lat: 48.8589, lng: 2.3470 },
+            { country: "Germany", agency: "DLR", city: "Cologne", address: "Linder Höhe, 51147 Cologne", lat: 50.8653, lng: 7.1196 },
+            { country: "Greece", agency: "National Observatory of Athens", city: "Athens", address: "Metaxa & Vas. Pavlou, 15236 Penteli", lat: 38.0479, lng: 23.8728 },
+            { country: "Hungary", agency: "Hungarian Space Office", city: "Budapest", address: "Bem rakpart 47, 1027 Budapest", lat: 47.5164, lng: 19.0395 },
+            { country: "Ireland", agency: "Enterprise Ireland", city: "Dublin", address: "The Plaza, East Point Business Park, Dublin 3", lat: 53.3484, lng: -6.2301 },
+            { country: "Italy", agency: "ASI", city: "Rome", address: "Via del Politecnico snc, 00133 Rome", lat: 41.8249, lng: 12.6056 },
+            { country: "Luxembourg", agency: "Luxembourg Space Agency", city: "Luxembourg City", address: "Rue des Ponts 13, 2344 Luxembourg", lat: 49.6116, lng: 6.1319 },
+            { country: "Netherlands", agency: "Netherlands Space Office", city: "The Hague", address: "Prinses Beatrixlaan 2, 2595 AL The Hague", lat: 52.0833, lng: 4.3167 },
+            { country: "Norway", agency: "Norwegian Space Agency", city: "Oslo", address: "Drammensveien 288, 0283 Oslo", lat: 59.9168, lng: 10.6786 },
+            { country: "Poland", agency: "Polish Space Agency (POLSA)", city: "Warsaw", address: "ul. Traugutta 61, 03-817 Warsaw", lat: 52.2567, lng: 21.0442 },
+            { country: "Portugal", agency: "Portugal Space Agency", city: "Lisbon", address: "Av. D. Carlos I 126, 1249-074 Lisbon", lat: 38.7089, lng: -9.1529 },
+            { country: "Romania", agency: "ROSA", city: "Bucharest", address: "21-25 Mendeleev Street, District 1, Bucharest", lat: 44.4443, lng: 26.0756 },
+            { country: "Spain", agency: "INTA", city: "Madrid", address: "Ctra. de Ajalvir km 4, 28850 Torrejón de Ardoz", lat: 40.4521, lng: -3.4567 },
+            { country: "Sweden", agency: "Swedish National Space Agency", city: "Stockholm", address: "Lindstedtsvägen 8A, 114 28 Stockholm", lat: 59.3474, lng: 18.0706 },
+            { country: "Switzerland", agency: "Swiss Space Office", city: "Bern", address: "Einsteinstrasse 2, 3003 Bern", lat: 46.9465, lng: 7.4441 },
+            { country: "United Kingdom", agency: "UK Space Agency", city: "Swindon", address: "Polaris House, North Star Avenue, Swindon SN2 1SZ", lat: 51.5684, lng: -1.7563 }
+        ];
+        const map = L.map('map').setView([48.8566, 10.0], 4);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap' }).addTo(map);
+        const markers = {}; const rows = {}; const tbody = document.getElementById('tableBody');
+        agencies.forEach((agency, index) => {
+            const marker = L.marker([agency.lat, agency.lng]).bindPopup(`<div class="popup-title">${agency.agency}</div><div><strong>${agency.city}</strong>, ${agency.country}</div><div style="margin-top: 0.5rem; font-size: 0.8rem; color: #666;">${agency.address}</div>`).addTo(map);
+            markers[index] = marker;
+            const tr = document.createElement('tr'); tr.id = `row-${index}`;
+            tr.innerHTML = `<td><strong>${agency.country}</strong></td><td class="agency-name">${agency.agency}</td><td>${agency.city}</td><td class="address">${agency.address}</td><td class="coords">${agency.lat.toFixed(4)}, ${agency.lng.toFixed(4)}</td><td><button class="btn-locate" onclick="locateAgency(${index})">Locate</button></td>`;
+            tr.addEventListener('click', () => locateAgency(index)); tbody.appendChild(tr); rows[index] = tr;
+        });
+        const group = new L.featureGroup(Object.values(markers)); map.fitBounds(group.getBounds().pad(0.1));
+        function locateAgency(index) {
+            const agency = agencies[index]; map.flyTo([agency.lat, agency.lng], 15, { duration: 1.5 }); markers[index].openPopup();
+            Object.values(rows).forEach(r => r.classList.remove('active')); const row = document.getElementById(`row-${index}`); row.classList.add('active'); row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        document.getElementById('searchInput').addEventListener('input', function(e) {
+            const term = e.target.value.toLowerCase();
+            agencies.forEach((agency, index) => { const row = document.getElementById(`row-${index}`); const match = agency.country.toLowerCase().includes(term) || agency.agency.toLowerCase().includes(term) || agency.city.toLowerCase().includes(term); row.style.display = match ? '' : 'none'; });
+        });
+        let sortDir = 1;
+        function sortTable(column) {
+            const dir = sortDir; const sorted = [...agencies].sort((a, b) => { const keys = ['country', 'agency', 'city']; const valA = a[keys[column]].toLowerCase(); const valB = b[keys[column]].toLowerCase(); return valA > valB ? dir : valA < valB ? -dir : 0; });
+            sorted.forEach(agency => { const index = agencies.indexOf(agency); tbody.appendChild(document.getElementById(`row-${index}`)); }); sortDir = -dir;
+        }
+    </script>
+</body>
+</html>
